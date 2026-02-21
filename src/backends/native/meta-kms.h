@@ -42,6 +42,9 @@ MetaKmsUpdate * meta_kms_ensure_pending_update (MetaKms       *kms,
 MetaKmsUpdate * meta_kms_ensure_pending_update_for_crtc (MetaKms     *kms,
                                                          MetaKmsCrtc *crtc);
 
+MetaKmsUpdate * meta_kms_ensure_pending_cursor_update_for_crtc (MetaKms     *kms,
+                                                                 MetaKmsCrtc *crtc);
+
 MetaKmsUpdate * meta_kms_get_pending_update (MetaKms       *kms,
                                              MetaKmsDevice *device);
 
@@ -51,6 +54,9 @@ MetaKmsUpdate * meta_kms_get_pending_update_for_crtc (MetaKms     *kms,
 MetaKmsFeedback * meta_kms_post_pending_update_sync (MetaKms           *kms,
                                                      MetaKmsDevice     *device,
                                                      MetaKmsUpdateFlag  flags);
+
+void meta_kms_post_pending_cursor_updates_async (MetaKms       *kms,
+                                                 MetaKmsDevice *device);
 
 MetaKmsFeedback * meta_kms_post_test_update_sync (MetaKms       *kms,
                                                   MetaKmsUpdate *update);

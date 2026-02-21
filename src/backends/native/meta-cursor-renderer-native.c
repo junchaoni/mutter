@@ -289,8 +289,8 @@ assign_cursor_plane (MetaCursorRendererNative *native,
     flags |= META_KMS_ASSIGN_PLANE_FLAG_FB_UNCHANGED;
 
   kms_update =
-    meta_kms_ensure_pending_update_for_crtc (meta_kms_device_get_kms (kms_device),
-                                             kms_crtc);
+    meta_kms_ensure_pending_cursor_update_for_crtc (meta_kms_device_get_kms (kms_device),
+                                                    kms_crtc);
   plane_assignment = meta_kms_update_assign_plane (kms_update,
                                                    kms_crtc,
                                                    cursor_plane,
@@ -438,7 +438,7 @@ unset_crtc_cursor (MetaCursorRendererNative *native,
       MetaKms *kms = meta_kms_device_get_kms (kms_device);
       MetaKmsUpdate *kms_update;
 
-      kms_update = meta_kms_ensure_pending_update_for_crtc (kms, kms_crtc);
+      kms_update = meta_kms_ensure_pending_cursor_update_for_crtc (kms, kms_crtc);
       meta_kms_update_unassign_plane (kms_update, kms_crtc, cursor_plane);
     }
 
@@ -478,6 +478,10 @@ meta_cursor_renderer_native_prepare_frame (MetaCursorRendererNative *cursor_rend
   cairo_rectangle_int_t view_layout;
   graphene_rect_t view_rect;
   CrtcCursorData *crtc_cursor_data;
+  MetaCrtcKms *crtc_kms;
+  MetaKmsCrtc *kms_crtc;
+  MetaKmsDevice *kms_device;
+  MetaKms *kms;
 
   if (meta_monitor_manager_get_power_save_mode (monitor_manager) !=
       META_POWER_SAVE_ON)
@@ -486,7 +490,12 @@ meta_cursor_renderer_native_prepare_frame (MetaCursorRendererNative *cursor_rend
   if (!meta_crtc_get_gpu (crtc))
     return;
 
-  crtc_cursor_data = ensure_crtc_cursor_data (META_CRTC_KMS (crtc));
+  crtc_kms = META_CRTC_KMS (crtc);
+  kms_crtc = meta_crtc_kms_get_kms_crtc (crtc_kms);
+  kms_device = meta_kms_crtc_get_device (kms_crtc);
+  kms = meta_kms_device_get_kms (kms_device);
+
+  crtc_cursor_data = ensure_crtc_cursor_data (crtc_kms);
   if (!crtc_cursor_data->hw_state_invalidated &&
       !crtc_cursor_data->needs_sync_position)
     return;
@@ -514,13 +523,17 @@ meta_cursor_renderer_native_prepare_frame (MetaCursorRendererNative *cursor_rend
 
   crtc_cursor_data->needs_sync_position = FALSE;
   crtc_cursor_data->hw_state_invalidated = FALSE;
+
+  meta_kms_post_pending_cursor_updates_async (kms, kms_device);
   return;
 
 unset_cursor:
   unset_crtc_cursor (cursor_renderer_native, crtc);
 
-  crtc_cursor_data = ensure_crtc_cursor_data (META_CRTC_KMS (crtc));
+  crtc_cursor_data = ensure_crtc_cursor_data (crtc_kms);
   crtc_cursor_data->hw_state_invalidated = FALSE;
+
+  meta_kms_post_pending_cursor_updates_async (kms, kms_device);
 }
 
 static gboolean

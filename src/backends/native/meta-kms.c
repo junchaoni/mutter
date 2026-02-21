@@ -175,6 +175,7 @@ struct _MetaKms
   GList *devices;
 
   GList *pending_updates;
+  GList *pending_cursor_updates;
 
   GList *pending_callbacks;
   guint callback_source_id;
@@ -193,6 +194,7 @@ void
 meta_kms_discard_pending_updates (MetaKms *kms)
 {
   g_clear_list (&kms->pending_updates, (GDestroyNotify) meta_kms_update_free);
+  g_clear_list (&kms->pending_cursor_updates, (GDestroyNotify) meta_kms_update_free);
 }
 
 static void
@@ -270,6 +272,52 @@ meta_kms_ensure_pending_update_for_crtc (MetaKms     *kms,
     }
 
   return update;
+}
+
+MetaKmsUpdate *
+meta_kms_ensure_pending_cursor_update_for_crtc (MetaKms     *kms,
+                                                MetaKmsCrtc *crtc)
+{
+  MetaKmsUpdate *update;
+  GList *l;
+
+  for (l = kms->pending_cursor_updates; l; l = l->next)
+    {
+      update = l->data;
+      if (meta_kms_update_includes_crtc (update, crtc))
+        return update;
+    }
+
+  update = meta_kms_update_new (meta_kms_crtc_get_device (crtc));
+  meta_kms_update_include_crtc (update, crtc);
+  kms->pending_cursor_updates = g_list_prepend (kms->pending_cursor_updates,
+                                                 update);
+  return update;
+}
+
+void
+meta_kms_post_pending_cursor_updates_async (MetaKms       *kms,
+                                            MetaKmsDevice *device)
+{
+  GList *l;
+
+  l = kms->pending_cursor_updates;
+  while (l)
+    {
+      GList *next = l->next;
+      MetaKmsUpdate *update = l->data;
+
+      if (meta_kms_update_get_device (update) == device)
+        {
+          g_autoptr (MetaKmsFeedback) feedback = NULL;
+
+          kms->pending_cursor_updates =
+            g_list_delete_link (kms->pending_cursor_updates, l);
+          feedback = meta_kms_post_update_sync (kms, update,
+                                               META_KMS_UPDATE_FLAG_NONE);
+        }
+      l = next;
+    }
 }
 
 static MetaKmsUpdate *
@@ -873,6 +921,8 @@ meta_kms_finalize (GObject *object)
   g_clear_handle_id (&kms->callback_source_id, g_source_remove);
 
   g_list_free_full (kms->devices, g_object_unref);
+
+  g_clear_list (&kms->pending_cursor_updates, (GDestroyNotify) meta_kms_update_free);
 
   g_clear_signal_handler (&kms->hotplug_handler_id, udev);
   g_clear_signal_handler (&kms->removed_handler_id, udev);
